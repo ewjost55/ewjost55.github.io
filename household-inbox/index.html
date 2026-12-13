@@ -151,6 +151,7 @@
   const app = document.getElementById("app");
   let data = null, loadedAt = null, openRow = null, showActivity = false;
   let tab = store.get(TAB, "upcoming"), filter = store.get(FILTER, "all");
+  if (tab === "honeydo") tab = "backlog";
   let dismissed = new Set(JSON.parse(store.get(DISMISSED, "[]")));
   let seenAtLoad = store.get(SEEN, null);
 
@@ -267,7 +268,7 @@
     const listCount = d.lists.reduce((n, l) => n + l.items.length, 0);
     html += `<nav class="tabs">
       <button type="button" data-tab="upcoming" class="${tab === "upcoming" ? "on" : ""}">Upcoming <span class="n">${d.upcoming.length}</span></button>
-      <button type="button" data-tab="honeydo" class="${tab === "honeydo" ? "on" : ""}">Honey-do <span class="n">${d.backlog.length}</span></button>
+      <button type="button" data-tab="backlog" class="${tab === "backlog" ? "on" : ""}">Backlog <span class="n">${d.backlog.length}</span></button>
       <button type="button" data-tab="lists" class="${tab === "lists" ? "on" : ""}">Lists <span class="n">${listCount}</span></button>
     </nav>`;
 
@@ -286,13 +287,13 @@
         });
         html += `</div>`;
       }
-    } else if (tab === "honeydo") {
+    } else if (tab === "backlog") {
       html += `<div class="filters">
         <button type="button" data-filter="all" class="${filter === "all" ? "on" : ""}">All</button>
         <button type="button" data-filter="short" class="${filter === "short" ? "on" : ""}">30 min or less</button>
         <button type="button" data-filter="nostore" class="${filter === "nostore" ? "on" : ""}">No store run</button></div>`;
       html += backlogShown.length ? `<div class="panel">${backlogShown.map(i => itemRow(i)).join("")}</div>`
-                                  : `<div class="panel"><div class="blank">${d.backlog.length ? "Nothing matches that filter." : "The honey-do list is empty."}</div></div>`;
+                                  : `<div class="panel"><div class="blank">${d.backlog.length ? "Nothing matches that filter." : "The backlog is empty."}</div></div>`;
     } else {
       html += d.lists.length ? `<div class="panel">` + d.lists.map(l => `
           <div class="listname">${esc(l.list)} <span>${l.items.length} left</span></div>
