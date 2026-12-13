@@ -86,6 +86,10 @@
                     border: 1px solid var(--line); background: var(--chip); padding: 8px 12px; }
   .actions button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .actions button:disabled { opacity: .5; }
+  .actions a.btn { flex: 1 1 auto; min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 600; display: inline-flex;
+    align-items: center; justify-content: center; text-decoration: none; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+  .textmsg { font-size: 14px; white-space: pre-wrap; margin-bottom: 10px; padding: 8px 10px; border-radius: 12px;
+    background: var(--accent); color: var(--accent-ink); opacity: .9; }
 
   /* Activity line */
   .activity { background: none; border: 0; width: 100%; text-align: left; color: var(--muted); font-size: 14px;
@@ -260,6 +264,24 @@
   }
   const personTag = name => name === data.you ? ownerTag("me", "You") : ownerTag("pt", name);
 
+  // Opens Messages with the draft filled in. Apple devices use "&body=", others "?body=".
+  function smsHref(i) {
+    const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+    return `sms:${i.text_to || ""}${apple ? "&" : "?"}body=${encodeURIComponent(i.text_message)}`;
+  }
+  function findItem(id) {
+    const seen = new Set(), stack = [data];
+    while (stack.length) {
+      const v = stack.pop();
+      if (!v || typeof v !== "object" || seen.has(v)) continue;
+      seen.add(v);
+      if (v.id === id && typeof v.text_message === "string") return v;
+      Object.values(v).forEach(x => stack.push(x));
+    }
+    for (const k in calCache) { const hit = (Array.isArray(calCache[k]) ? calCache[k] : []).find(x => x.id === id); if (hit) return hit; }
+    return null;
+  }
+
   // ---------- rows ----------
   function itemRow(i, opts) {
     opts = opts || {};
@@ -268,10 +290,13 @@
     if (i.effort_minutes) extra.push(`<span class="chip">~${i.effort_minutes} min</span>`);
     if (i.needs_store) extra.push(`<span class="chip">${esc(i.needs_store)}</span>`);
     if (i.repeats_every_days) extra.push(`<span class="chip">Repeats</span>`);
+    if (i.text_message) extra.push(`<span class="chip">💬 Text ready</span>`);
     const when = opts.timeOnly ? (i.due_time ? `<span class="chip">${fmtTime(i.due_time)}</span>` : "") : dueChip(i);
     const chips = [when, whoChip(i), ...extra].filter(Boolean).join("");
     const buttons = actionable ? [
-      `<button type="button" class="primary" data-act="done" data-id="${i.id}">Done</button>`,
+      i.text_message ? `<a class="btn" href="${esc(smsHref(i))}">Text</a>` : "",
+      i.text_message && navigator.share ? `<button type="button" data-act="share" data-id="${i.id}">Share</button>` : "",
+      `<button type="button" class="${i.text_message ? "" : "primary"}" data-act="done" data-id="${i.id}">Done</button>`,
       isEither(i) ? `<button type="button" data-act="claim" data-id="${i.id}">I'll do it</button>` : "",
       `<button type="button" data-act="snooze" data-id="${i.id}">Tomorrow</button>`,
     ].join("") : "";
@@ -281,6 +306,7 @@
         <div class="line1"><div class="title">${esc(i.title)}</div></div>
         ${chips ? `<div class="chips">${chips}</div>` : ""}
         <div class="more">
+          ${i.text_message ? `<div class="textmsg">${esc(i.text_message)}</div>` : ""}
           ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ""}
           ${buttons ? `<div class="actions">${buttons}</div>` : (i.notes ? "" : `<div class="notes">Nothing to do here: this one's ${esc(i.assigned_to)}'s.</div>`)}
         </div>
@@ -523,6 +549,11 @@
     if ((b = pick("act"))) {
       const a = b.dataset.act;
       if (a === "activity") { showActivity = !showActivity; render(); return; }
+      if (a === "share") {
+        const it = findItem(+b.dataset.id);
+        if (it) navigator.share({ text: it.text_message }).catch(() => {});
+        return;
+      }
       if (a === "gotit") { dismissed.add(b.dataset.event); store.set(S.dismissed, JSON.stringify([...dismissed].slice(-200))); render(); return; }
       if (a === "check") {
         if (offlineSince) { toast("You're offline right now"); return; }
@@ -534,6 +565,7 @@
       act(a, b.dataset.id ? +b.dataset.id : undefined, b);
       return;
     }
+    if (t.closest("a")) return;
     const row = t.closest(".row[data-row]");
     if (row && !row.dataset.swiped) { const id = +row.dataset.row; openRow = openRow === id ? null : id; render(); }
   });
@@ -554,7 +586,7 @@
   let sw = null;
   app.addEventListener("touchstart", (e) => {
     const row = e.target.closest(".row[data-swipe]");
-    if (!row || e.target.closest("button")) return;
+    if (!row || e.target.closest("button, a")) return;
     const p = e.touches[0];
     sw = { row, fg: row.querySelector(".fg"), x: p.clientX, y: p.clientY, dx: 0, horiz: null };
     delete row.dataset.swiped;
