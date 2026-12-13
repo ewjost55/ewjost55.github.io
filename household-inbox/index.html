@@ -19,11 +19,13 @@
     --bg: #f6f3ee; --card: #ffffff; --ink: #24211d; --muted: #7a736a; --line: #e7e1d8;
     --accent: #3f6b4f; --accent-ink: #ffffff; --accent-soft: #e6efe8; --warn: #b4532a; --warn-soft: #f6e3d9;
     --chip: #f0ebe3; --snooze: #c98a2b;
+    --me: #2f6fb0; --me-soft: #e2edf8; --pt: #9a4a8a; --pt-soft: #f4e3ef; --both: #3f6b4f; --both-soft: #e2eee5;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #1b1a18; --card: #262421; --ink: #f1ece4; --muted: #a59d92; --line: #38342f;
             --accent: #7fb08e; --accent-ink: #14231a; --accent-soft: #23332a; --warn: #e3895f; --warn-soft: #3a2a22;
-            --chip: #33302b; --snooze: #d9a14a; }
+            --chip: #33302b; --snooze: #d9a14a;
+            --me: #8bb8e8; --me-soft: #1e2c3b; --pt: #d9a0cc; --pt-soft: #3a2535; --both: #8cc09d; --both-soft: #22332a; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink); }
@@ -61,6 +63,19 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .chip { background: var(--chip); color: var(--muted); border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 8px; }
   .chip.over { background: var(--warn-soft); color: var(--warn); }
+  .owner { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: 12px; font-weight: 700;
+           padding: 2px 9px 2px 2px; }
+  .owner i { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center;
+             justify-content: center; font-size: 10px; color: #fff; }
+  .owner.me { background: var(--me-soft); color: var(--me); } .owner.me i { background: var(--me); }
+  .owner.pt { background: var(--pt-soft); color: var(--pt); } .owner.pt i { background: var(--pt); }
+  .owner.both { background: var(--both-soft); color: var(--both); } .owner.both i { background: var(--both); }
+  @media (prefers-color-scheme: dark) { .owner i { color: #1b1a18; } }
+  .fg { border-left: 4px solid transparent; }
+  .row.r-me .fg { border-left-color: var(--me); }
+  .row.r-pt .fg { border-left-color: var(--pt); }
+  .row.r-both .fg { border-left-color: var(--both); }
+  .legend { display: flex; gap: 6px; justify-content: center; margin: 2px 0 12px; flex-wrap: wrap; }
   .chip.today { background: var(--accent-soft); color: var(--accent); }
   .more { display: none; margin-top: 10px; }
   .row.open .more { display: block; }
@@ -182,11 +197,21 @@
   const friendlyDates = s => String(s).replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => fmtDay(m));
   const isMine = i => i.assigned_to === data.you;
   const isEither = i => i.assigned_to === "either of us";
+  const initial = n => esc(String(n || "?").trim().charAt(0).toUpperCase());
+  function ownerOf(i) {
+    if (isEither(i)) return "both";
+    if (isMine(i)) return "me";
+    return "pt";
+  }
+  function ownerTag(kind, label) {
+    const ini = kind === "both" ? "+" : kind === "me" ? initial(data.you) : initial(label);
+    return `<span class="owner ${kind}"><i>${ini}</i>${esc(label)}</span>`;
+  }
   function whoChip(i) {
-    if (isEither(i)) return `<span class="chip">Either of us</span>`;
-    if (isMine(i)) return "";
-    if (i.request_state === "proposed") return `<span class="chip">Asked ${esc(i.assigned_to)}</span>`;
-    return `<span class="chip">${esc(i.assigned_to)}</span>`;
+    const o = ownerOf(i);
+    if (o === "both") return ownerTag("both", "Either of us");
+    if (o === "me") return ownerTag("me", "You");
+    return ownerTag("pt", i.request_state === "proposed" ? `Asked ${i.assigned_to}` : i.assigned_to);
   }
 
   // ---------- rows ----------
@@ -205,7 +230,7 @@
       isEither(i) ? `<button type="button" data-act="claim" data-id="${i.id}">I'll do it</button>` : "",
       `<button type="button" data-act="snooze" data-id="${i.id}">Tomorrow</button>`,
     ].join("") : "";
-    return `<div class="row${openRow === i.id ? " open" : ""}" data-row="${i.id}" ${actionable ? 'data-swipe="1"' : ""}>
+    return `<div class="row r-${ownerOf(i)}${openRow === i.id ? " open" : ""}" data-row="${i.id}" ${actionable ? 'data-swipe="1"' : ""}>
       ${actionable ? `<div class="bgR">Done</div><div class="bgL">Tomorrow</div>` : ""}
       <div class="fg">
         <div class="line1"><div class="title">${esc(i.title)}</div></div>
@@ -219,8 +244,8 @@
   }
 
   function requestRow(i) {
-    return `<div class="row"><div class="fg">
-      <div class="pre">${esc(i.created_by)} asked you</div>
+    return `<div class="row r-me"><div class="fg">
+      <div class="pre">${ownerTag("pt", i.created_by)} asked you</div>
       <div class="title">${esc(i.title)}</div>
       ${i.due_date ? `<div class="chips">${dueChip(i)}</div>` : ""}
       ${i.notes ? `<div class="notes" style="margin-top:8px">${esc(i.notes)}</div>` : ""}
@@ -272,6 +297,7 @@
       <button type="button" data-tab="lists" class="${tab === "lists" ? "on" : ""}">Lists <span class="n">${listCount}</span></button>
     </nav>`;
 
+    if (tab !== "lists") html += `<div class="legend">${ownerTag("me", "You")}${ownerTag("pt", d.partner)}${ownerTag("both", "Either of us")}</div>`;
     if (tab === "upcoming") {
       if (!d.upcoming.length) html += `<div class="panel"><div class="blank">Nothing on the calendar for the next week.</div></div>`;
       else {
