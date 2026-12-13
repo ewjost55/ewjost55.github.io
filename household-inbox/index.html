@@ -126,6 +126,49 @@
            background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
            opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
+
+  /* v3 additions */
+  .bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: none; border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .tabs button { padding: 8px 2px; font-size: 13.5px; }
+
+  .cal { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 12px; margin-bottom: 12px; }
+  .cal-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 8px; }
+  .cal-h b { font-size: 17px; }
+  .cal-h .nav { display: flex; gap: 4px; }
+  .cal-h .nav button { border: 1px solid var(--line); background: var(--card); border-radius: 9px; min-width: 36px; height: 32px; font-weight: 700; color: var(--ink); }
+  .cal-h .nav button.today-btn { font-size: 13px; padding: 0 10px; color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .dow { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 0 6px; text-transform: uppercase; }
+  .cell { border: 0; background: none; border-radius: 10px; height: 46px; display: flex; flex-direction: column; align-items: center;
+          justify-content: flex-start; padding-top: 5px; gap: 4px; font-size: 15px; color: var(--ink); }
+  .cell.out { color: var(--muted); opacity: .45; }
+  .cell.today .num { background: var(--accent); color: var(--accent-ink); border-radius: 999px; width: 26px; height: 26px;
+                     display: inline-flex; align-items: center; justify-content: center; font-weight: 700; margin-top: -3px; }
+  .cell.sel { background: var(--chip); }
+  .dots { display: flex; gap: 3px; height: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .dot.me { background: var(--me); } .dot.pt { background: var(--pt); } .dot.both { background: var(--both); }
+  .seltitle { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; padding: 4px 6px 8px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .room-name { font-size: 20px; font-weight: 700; }
+  .room-meta { color: var(--muted); font-size: 14px; margin: 4px 0 10px; }
+  .note-block { padding: 8px 0; border-top: 1px solid var(--line); }
+  .note-block:first-of-type { border-top: 0; padding-top: 2px; }
+  .note-text { white-space: pre-wrap; font-size: 15px; margin-top: 6px; }
+  .note-empty { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .done-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .done-row:first-of-type { border-top: 0; }
+  .done-row .when { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .addform { display: flex; gap: 8px; padding: 6px 16px 14px; }
+  .addform input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px;
+                   padding: 9px 12px; font: inherit; font-size: 16px; }
+  .addform button { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 0 16px; font-weight: 700; }
+  .offline { background: var(--warn-soft); color: var(--warn); border-radius: 12px; padding: 8px 12px; font-size: 14px; margin-bottom: 10px; }
 </style>
 </head>
 <body>
@@ -145,13 +188,13 @@
 <div class="toast" id="toast"></div>
 
 <script>
-  // This page holds no data. It loads your items from the family server using the
-  // personal view-only key in your link (the part after #, which browsers never send
-  // to this site's host). The key is also remembered on this phone.
+  // This page holds no data of its own. It loads your items from the family server using
+  // the personal view-only key in your link (the part after #, which browsers never send
+  // to this site's host). The key, your last view and your page settings are remembered
+  // on this phone only.
   const API = "https://kayqiropchcjcejtuvhm.supabase.co/functions/v1/family-inbox";
-  const K_STORE = "family_inbox_key", SEEN = "family_inbox_seen", DISMISSED = "family_inbox_dismissed",
-        TAB = "family_inbox_tab", FILTER = "family_inbox_filter";
-
+  const S = { key: "family_inbox_key", seen: "family_inbox_seen", dismissed: "family_inbox_dismissed", tab: "family_inbox_tab",
+              filter: "family_inbox_filter", view: "family_inbox_view", who: "family_inbox_who", cache: "family_inbox_cache" };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -159,16 +202,18 @@
 
   function readKey() {
     const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{24,})/);
-    if (m) { store.set(K_STORE, m[1]); return m[1]; }   // kept in the address so "Add to Home Screen" keeps working
-    return store.get(K_STORE, null);
+    if (m) { store.set(S.key, m[1]); return m[1]; }   // kept in the address so "Add to Home Screen" keeps working
+    return store.get(S.key, null);
   }
   const KEY = readKey();
   const app = document.getElementById("app");
-  let data = null, loadedAt = null, openRow = null, showActivity = false;
-  let tab = store.get(TAB, "upcoming"), filter = store.get(FILTER, "all");
-  if (tab === "honeydo") tab = "backlog";
-  let dismissed = new Set(JSON.parse(store.get(DISMISSED, "[]")));
-  let seenAtLoad = store.get(SEEN, null);
+
+  let data = null, loadedAt = null, offlineSince = null, openRow = null, showActivity = false;
+  let tab = store.get(S.tab, "upcoming"); if (tab === "honeydo") tab = "backlog";
+  let filter = store.get(S.filter, "all"), view = store.get(S.view, "list"), who = store.get(S.who, "all");
+  let dismissed = new Set(JSON.parse(store.get(S.dismissed, "[]")));
+  let seenAtLoad = store.get(S.seen, null);
+  let calMonth = null, calSel = null; const calCache = {};
 
   async function call(action, extra) {
     const res = await fetch(API, {
@@ -176,15 +221,19 @@
       body: JSON.stringify(Object.assign({ k: KEY, action }, extra || {})),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || "Something went wrong");
+    if (!res.ok) { const e = new Error(body.error || "Something went wrong"); e.http = true; throw e; }
     return body;
   }
 
   // ---------- formatting ----------
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 86400000);
+  const D = s => new Date(s + "T12:00:00");
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dayDiff = (a, b) => Math.round((D(a) - D(b)) / 86400000);
   const fmtTime = t => { const [h, m] = t.split(":"); return new Date(2000, 0, 1, +h, +m).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
-  const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const fmtDay = d => D(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const fmtLong = d => D(d).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  const friendlyDates = s => String(s).replace(/\b(\d{4}-\d{2}-\d{2})\b/g, m => fmtDay(m));
   function dueChip(i) {
     if (!i.due_date) return "";
     const n = dayDiff(i.due_date, data.today);
@@ -194,15 +243,11 @@
     if (n === 1) return `<span class="chip">Tomorrow${t}</span>`;
     return `<span class="chip">${fmtDay(i.due_date)}${t}</span>`;
   }
-  const friendlyDates = s => String(s).replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => fmtDay(m));
   const isMine = i => i.assigned_to === data.you;
   const isEither = i => i.assigned_to === "either of us";
+  const mineOrOurs = i => isMine(i) || isEither(i);
   const initial = n => esc(String(n || "?").trim().charAt(0).toUpperCase());
-  function ownerOf(i) {
-    if (isEither(i)) return "both";
-    if (isMine(i)) return "me";
-    return "pt";
-  }
+  const ownerOf = i => isEither(i) ? "both" : isMine(i) ? "me" : "pt";
   function ownerTag(kind, label) {
     const ini = kind === "both" ? "+" : kind === "me" ? initial(data.you) : initial(label);
     return `<span class="owner ${kind}"><i>${ini}</i>${esc(label)}</span>`;
@@ -213,12 +258,12 @@
     if (o === "me") return ownerTag("me", "You");
     return ownerTag("pt", i.request_state === "proposed" ? `Asked ${i.assigned_to}` : i.assigned_to);
   }
+  const personTag = name => name === data.you ? ownerTag("me", "You") : ownerTag("pt", name);
 
   // ---------- rows ----------
-  // swipe: right = Done, left = Tomorrow (only on items that are yours or either of ours)
   function itemRow(i, opts) {
     opts = opts || {};
-    const actionable = isMine(i) || isEither(i);
+    const actionable = mineOrOurs(i);
     const extra = [];
     if (i.effort_minutes) extra.push(`<span class="chip">~${i.effort_minutes} min</span>`);
     if (i.needs_store) extra.push(`<span class="chip">${esc(i.needs_store)}</span>`);
@@ -242,7 +287,6 @@
       </div>
     </div>`;
   }
-
   function requestRow(i) {
     return `<div class="row r-me"><div class="fg">
       <div class="pre">${ownerTag("pt", i.created_by)} asked you</div>
@@ -254,7 +298,6 @@
         <button type="button" data-act="decline" data-id="${i.id}">Not this time</button>
       </div></div></div>`;
   }
-
   const said = { accepted: "said yes to", declined: "passed on", countered: "suggested a new date for" };
   function answerRow(a) {
     return `<div class="row"><div class="fg">
@@ -263,20 +306,96 @@
       <div class="actions inline"><button type="button" data-act="gotit" data-event="${a.event_id}">Got it</button></div>
     </div></div>`;
   }
+  const whoFilter = items => who === "mine" ? items.filter(mineOrOurs) : items;
+  const seg = (name, value, options) => `<div class="seg">${options.map(([v, l]) =>
+      `<button type="button" data-${name}="${v}" class="${value === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
+
+  // ---------- calendar ----------
+  function calendarHTML() {
+    const [y, m] = calMonth.split("-").map(Number);
+    const first = new Date(y, m - 1, 1, 12), last = new Date(y, m, 0, 12);
+    const start = new Date(first); start.setDate(1 - first.getDay());
+    const end = new Date(last); end.setDate(last.getDate() + (6 - last.getDay()));
+    const cached = calCache[calMonth];
+    const items = cached ? whoFilter(cached) : [];
+    const byDay = {};
+    items.forEach(i => { (byDay[i.due_date] = byDay[i.due_date] || []).push(i); });
+    let html = `<div class="cal"><div class="cal-h"><b>${first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b>
+      <div class="nav"><button type="button" data-cal="prev" aria-label="Previous month">‹</button>
+      <button type="button" class="today-btn" data-cal="today">Today</button>
+      <button type="button" data-cal="next" aria-label="Next month">›</button></div></div><div class="grid">`;
+    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(d => html += `<div class="dow">${d.charAt(0)}</div>`);
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const k = iso(d), owners = [...new Set((byDay[k] || []).map(ownerOf))].sort();
+      const cls = ["cell", d.getMonth() !== m - 1 ? "out" : "", k === data.today ? "today" : "", k === calSel ? "sel" : ""].join(" ");
+      html += `<button type="button" class="${cls}" data-day="${k}"><span class="num">${d.getDate()}</span>
+        <span class="dots">${owners.slice(0, 3).map(o => `<span class="dot ${o}"></span>`).join("")}</span></button>`;
+    }
+    html += `</div></div>`;
+    const sel = byDay[calSel] || [];
+    html += `<div class="seltitle">${calSel === data.today ? "Today" : fmtLong(calSel)}</div>`;
+    html += !cached ? `<div class="panel"><div class="blank">Loading…</div></div>`
+      : sel.length ? `<div class="panel">${sel.map(i => itemRow(i, { timeOnly: true })).join("")}</div>`
+      : `<div class="panel"><div class="blank">Nothing on this day.</div></div>`;
+    return html;
+  }
+  const calLoading = new Set();
+  async function loadMonth(force) {
+    if ((calCache[calMonth] && !force) || calLoading.has(calMonth)) return;
+    const month = calMonth; calLoading.add(month);
+    const [y, m] = month.split("-").map(Number);
+    const from = iso(new Date(y, m - 1, 1, 12)), to = iso(new Date(y, m, 0, 12));
+    try { calCache[month] = (await call("range", { from, to })).items; }
+    catch (e) { calCache[month] = []; toast(e.message); }
+    finally { calLoading.delete(month); }
+    if (tab === "upcoming" && view === "cal") render();
+  }
+
+  // ---------- this week ----------
+  function weekHTML() {
+    const w = data.week || {}, r = w.room || {}, turn = r.this_weeks_room;
+    let html = `<div class="card"><h3>This week's room</h3>`;
+    if (!turn) html += `<div class="room-meta">No rotating rooms yet. Ask your Claude to add some.</div>`;
+    else {
+      const status = turn.status === "done" ? `Done by ${esc(turn.done_by)} ✓`
+                   : turn.status === "skipped" ? "Skipped this week"
+                   : turn.claimed_by ? `${esc(turn.claimed_by)} has it` : "Up for grabs";
+      html += `<div class="room-name">${esc(turn.room)}</div><div class="room-meta">${status}${r.every_week && r.every_week.length ? ` · ${esc(r.every_week.join(" & "))} every week` : ""}</div>`;
+      if (turn.status === "open") {
+        html += `<div class="actions">${!turn.claimed_by ? `<button type="button" data-act="claim_room">I'll take it</button>` : ""}
+          ${!turn.claimed_by || turn.claimed_by === data.you ? `<button type="button" class="primary" data-act="complete_room">Done</button>` : ""}</div>`;
+      }
+    }
+    html += `</div>`;
+
+    html += `<div class="card"><h3>Check-ins · week of ${w.notes_week_starting ? fmtDay(w.notes_week_starting) : ""}</h3>`;
+    (w.notes || []).forEach(n => {
+      html += `<div class="note-block">${personTag(n.who)}${n.notes ? `<div class="note-text">${esc(n.notes)}</div>` : `<div class="note-empty">No check-in yet.</div>`}</div>`;
+    });
+    html += `</div>`;
+
+    const done = w.done || [];
+    html += `<div class="card"><h3>Done this week</h3>`;
+    html += done.length ? done.slice(0, 25).map(x => `<div class="done-row">${personTag(x.who)} <span>${esc(x.item)}</span>
+        <span class="when">${new Date(x.at).toLocaleDateString(undefined, { weekday: "short" })}</span></div>`).join("")
+      : `<div class="note-empty" style="margin-top:0">Nothing marked done yet this week.</div>`;
+    html += `</div>`;
+    return html;
+  }
 
   // ---------- render ----------
   function render() {
     const d = data;
-    document.getElementById("who").textContent = `${d.you} · ${new Date(d.today + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}`;
+    document.getElementById("who").textContent = `${d.you} · ${D(d.today).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}`;
+    let html = offlineSince ? `<div class="offline">You're offline. Showing what you last saw (${new Date(offlineSince).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}).</div>` : "";
 
     const answers = d.answers.filter(a => !dismissed.has(String(a.event_id)));
     const needCount = d.requests.length + answers.length + d.due_now.length;
-    let html = `<section class="needs"><div class="needs-h"><h2>Needs you</h2>${needCount ? `<span class="count">${needCount}</span>` : ""}</div>`;
+    html += `<section class="needs"><div class="needs-h"><h2>Needs you</h2>${needCount ? `<span class="count">${needCount}</span>` : ""}</div>`;
     if (!needCount) html += `<div class="empty">Nothing needs you right now 🌿</div>`;
     html += d.requests.map(requestRow).join("") + answers.map(answerRow).join("") + d.due_now.map(i => itemRow(i)).join("");
     html += `</section>`;
 
-    // quiet activity line
     if (d.activity.length) {
       const counts = {};
       d.activity.forEach(a => { const k = a.did === "completed" ? "finished" : (a.did === "created" || a.did === "requested") ? "added" : "updated"; counts[k] = (counts[k] || 0) + 1; });
@@ -288,54 +407,59 @@
       }
     }
 
-    // tabs
-    const backlogShown = d.backlog.filter(i => filter === "all" || (filter === "short" && i.effort_minutes && i.effort_minutes <= 30) || (filter === "nostore" && !i.needs_store));
     const listCount = d.lists.reduce((n, l) => n + l.items.length, 0);
     html += `<nav class="tabs">
       <button type="button" data-tab="upcoming" class="${tab === "upcoming" ? "on" : ""}">Upcoming <span class="n">${d.upcoming.length}</span></button>
       <button type="button" data-tab="backlog" class="${tab === "backlog" ? "on" : ""}">Backlog <span class="n">${d.backlog.length}</span></button>
       <button type="button" data-tab="lists" class="${tab === "lists" ? "on" : ""}">Lists <span class="n">${listCount}</span></button>
+      <button type="button" data-tab="week" class="${tab === "week" ? "on" : ""}">This week</button>
     </nav>`;
 
-    if (tab !== "lists") html += `<div class="legend">${ownerTag("me", "You")}${ownerTag("pt", d.partner)}${ownerTag("both", "Either of us")}</div>`;
     if (tab === "upcoming") {
-      if (!d.upcoming.length) html += `<div class="panel"><div class="blank">Nothing on the calendar for the next week.</div></div>`;
-      else {
-        html += `<div class="panel">`;
-        let last = null;
-        d.upcoming.forEach(i => {
-          if (i.due_date !== last) {
-            last = i.due_date;
-            const n = dayDiff(i.due_date, d.today);
-            html += `<div class="day">${n === 1 ? "Tomorrow" : new Date(i.due_date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</div>`;
-          }
-          html += itemRow(i, { timeOnly: true });
-        });
-        html += `</div>`;
+      html += `<div class="bar">${seg("view", view, [["list", "List"], ["cal", "Calendar"]])}${seg("who", who, [["all", "All"], ["mine", "Mine"]])}</div>`;
+      if (view === "cal") {
+        if (!calMonth) { calMonth = d.today.slice(0, 7); calSel = d.today; }
+        html += calendarHTML();
+        if (!calCache[calMonth]) loadMonth();
+      } else {
+        const up = whoFilter(d.upcoming);
+        if (!up.length) html += `<div class="panel"><div class="blank">Nothing coming up in the next week${who === "mine" ? " for you" : ""}.</div></div>`;
+        else {
+          html += `<div class="panel">`;
+          let last = null;
+          up.forEach(i => {
+            if (i.due_date !== last) { last = i.due_date; html += `<div class="day">${dayDiff(i.due_date, d.today) === 1 ? "Tomorrow" : fmtLong(i.due_date)}</div>`; }
+            html += itemRow(i, { timeOnly: true });
+          });
+          html += `</div>`;
+        }
       }
     } else if (tab === "backlog") {
-      html += `<div class="filters">
-        <button type="button" data-filter="all" class="${filter === "all" ? "on" : ""}">All</button>
-        <button type="button" data-filter="short" class="${filter === "short" ? "on" : ""}">30 min or less</button>
-        <button type="button" data-filter="nostore" class="${filter === "nostore" ? "on" : ""}">No store run</button></div>`;
-      html += backlogShown.length ? `<div class="panel">${backlogShown.map(i => itemRow(i)).join("")}</div>`
-                                  : `<div class="panel"><div class="blank">${d.backlog.length ? "Nothing matches that filter." : "The backlog is empty."}</div></div>`;
-    } else {
+      const shown = whoFilter(d.backlog).filter(i => filter === "all" || (filter === "short" && i.effort_minutes && i.effort_minutes <= 30) || (filter === "nostore" && !i.needs_store));
+      html += `<div class="bar">${seg("filter", filter, [["all", "All"], ["short", "≤30 min"], ["nostore", "No store"]])}${seg("who", who, [["all", "All"], ["mine", "Mine"]])}</div>`;
+      html += shown.length ? `<div class="panel">${shown.map(i => itemRow(i)).join("")}</div>`
+                           : `<div class="panel"><div class="blank">${d.backlog.length ? "Nothing matches those filters." : "The backlog is empty."}</div></div>`;
+    } else if (tab === "lists") {
       html += d.lists.length ? `<div class="panel">` + d.lists.map(l => `
           <div class="listname">${esc(l.list)} <span>${l.items.length} left</span></div>
-          ${l.items.length ? l.items.map(e => `<button type="button" class="entry" data-act="check" data-list="${esc(l.list)}" data-entry="${e.id}"><span class="box"></span><span class="t">${esc(e.text)}</span></button>`).join("")
-                           : `<div class="blank" style="padding:10px 16px 14px">All checked off.</div>`}`).join("") + `</div>`
+          ${l.items.map(e => `<button type="button" class="entry" data-act="check" data-list="${esc(l.list)}" data-entry="${e.id}"><span class="box"></span><span class="t">${esc(e.text)}</span></button>`).join("")}
+          <form class="addform" data-list="${esc(l.list)}"><input name="entry" placeholder="Add to ${esc(l.list)}" maxlength="200" autocomplete="off" enterkeyhint="done"><button type="submit">Add</button></form>`).join("") + `</div>`
         : `<div class="panel"><div class="blank">No lists yet. Ask your Claude to start one.</div></div>`;
+    } else {
+      html += weekHTML();
     }
-    html += `<div class="hint">${tab === "lists" ? "Tap an entry to check it off" : "Tap an item for details · swipe right for Done, left for Tomorrow"}</div>`;
+    const hint = tab === "lists" ? "Tap an entry to check it off" : tab === "week" ? "" : "Tap an item for details · swipe right for Done, left for Tomorrow";
+    if (hint) html += `<div class="hint">${hint}</div>`;
     app.innerHTML = html;
     stamp();
   }
 
   function stamp() {
+    const el = document.getElementById("updated");
+    if (offlineSince) { el.textContent = "Offline"; return; }
     if (!loadedAt) return;
     const s = Math.round((Date.now() - loadedAt) / 1000);
-    document.getElementById("updated").textContent = s < 45 ? "Updated just now" : `Updated ${Math.round(s / 60)} min ago`;
+    el.textContent = s < 45 ? "Updated just now" : `Updated ${Math.round(s / 60)} min ago`;
   }
   setInterval(stamp, 30000);
 
@@ -349,17 +473,25 @@
     if (!KEY) { app.innerHTML = `<div class="blank">🔒<br>Open this page from your family-list notification, or ask your Claude for your inbox link.</div>`; return; }
     try {
       data = await call("overview", seenAtLoad ? { since: seenAtLoad } : {});
-      loadedAt = Date.now();
+      loadedAt = Date.now(); offlineSince = null;
+      store.set(S.cache, JSON.stringify({ at: loadedAt, data }));
+      if (calMonth) { if (tab === "upcoming" && view === "cal") loadMonth(true); else delete calCache[calMonth]; }
       render();
-    } catch (e) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+    } catch (e) {
+      const cached = JSON.parse(store.get(S.cache, "null"));
+      if (!e.http && cached && cached.data) { data = cached.data; offlineSince = cached.at; render(); }
+      else app.innerHTML = `<div class="error">${esc(e.message)}</div>`;
+    }
   }
 
-  const done = { accept: "Accepted", decline: "Passed on it", done: "Nice, done", snooze: "Moved to tomorrow", claim: "It's yours" };
+  const doneMsg = { accept: "Accepted", decline: "Passed on it", done: "Nice, done", snooze: "Moved to tomorrow", claim: "It's yours",
+                    claim_room: "The room's yours", complete_room: "Room done ✓" };
   async function act(action, id, el) {
-    if (el) el.closest(".row")?.querySelectorAll("button").forEach(b => b.disabled = true);
+    if (offlineSince) { toast("You're offline right now"); return; }
+    if (el) (el.closest(".row") || el.closest(".card"))?.querySelectorAll("button").forEach(b => b.disabled = true);
     try {
       await call(action, { item_id: id, days: action === "snooze" ? 1 : undefined });
-      toast(done[action] || "Saved");
+      toast(doneMsg[action] || "Saved");
       openRow = null;
       await load();
     } catch (e) { toast(e.message); await load(); }
@@ -368,29 +500,57 @@
   // ---------- events ----------
   app.addEventListener("click", async (ev) => {
     const t = ev.target;
-    const tabBtn = t.closest("[data-tab]");
-    if (tabBtn) { tab = tabBtn.dataset.tab; store.set(TAB, tab); openRow = null; render(); return; }
-    const f = t.closest("[data-filter]");
-    if (f) { filter = f.dataset.filter; store.set(FILTER, filter); render(); return; }
-    const b = t.closest("[data-act]");
-    if (b) {
+    const pick = (attr) => t.closest(`[data-${attr}]`);
+    let b;
+    if ((b = pick("tab"))) { tab = b.dataset.tab; store.set(S.tab, tab); openRow = null; render(); return; }
+    if ((b = pick("filter"))) { filter = b.dataset.filter; store.set(S.filter, filter); render(); return; }
+    if ((b = pick("view"))) { view = b.dataset.view; store.set(S.view, view); render(); return; }
+    if ((b = pick("who"))) { who = b.dataset.who; store.set(S.who, who); render(); return; }
+    if ((b = pick("cal"))) {
+      const [y, m] = calMonth.split("-").map(Number);
+      if (b.dataset.cal === "today") { calMonth = data.today.slice(0, 7); calSel = data.today; }
+      else {
+        const nd = new Date(y, m - 1 + (b.dataset.cal === "next" ? 1 : -1), 1, 12);
+        calMonth = iso(nd).slice(0, 7); calSel = iso(nd);
+      }
+      openRow = null; render(); return;
+    }
+    if ((b = pick("day"))) {
+      const k = b.dataset.day; calSel = k;
+      if (k.slice(0, 7) !== calMonth) calMonth = k.slice(0, 7);
+      openRow = null; render(); return;
+    }
+    if ((b = pick("act"))) {
       const a = b.dataset.act;
       if (a === "activity") { showActivity = !showActivity; render(); return; }
-      if (a === "gotit") { dismissed.add(b.dataset.event); store.set(DISMISSED, JSON.stringify([...dismissed].slice(-200))); render(); return; }
+      if (a === "gotit") { dismissed.add(b.dataset.event); store.set(S.dismissed, JSON.stringify([...dismissed].slice(-200))); render(); return; }
       if (a === "check") {
+        if (offlineSince) { toast("You're offline right now"); return; }
         b.classList.add("done"); b.querySelector(".box").textContent = "✓";
         try { await call("check", { list: b.dataset.list, entry: b.dataset.entry }); setTimeout(load, 350); }
         catch (e) { toast(e.message); load(); }
         return;
       }
-      act(a, +b.dataset.id, b);
+      act(a, b.dataset.id ? +b.dataset.id : undefined, b);
       return;
     }
     const row = t.closest(".row[data-row]");
     if (row && !row.dataset.swiped) { const id = +row.dataset.row; openRow = openRow === id ? null : id; render(); }
   });
 
-  // swipe gestures
+  app.addEventListener("submit", async (ev) => {
+    const f = ev.target.closest("form.addform");
+    if (!f) return;
+    ev.preventDefault();
+    const input = f.querySelector("input"), text = input.value.trim();
+    if (!text) return;
+    if (offlineSince) { toast("You're offline right now"); return; }
+    input.disabled = true;
+    try { await call("add", { list: f.dataset.list, entry: text }); toast(`Added to ${f.dataset.list}`); await load(); }
+    catch (e) { toast(e.message); input.disabled = false; }
+  });
+
+  // swipe gestures: right = Done, left = Tomorrow
   let sw = null;
   app.addEventListener("touchstart", (e) => {
     const row = e.target.closest(".row[data-swipe]");
@@ -423,10 +583,15 @@
   });
 
   document.getElementById("refresh").addEventListener("click", load);
-  // Mark activity as seen when you leave the page, so next time shows only what's new.
-  function markSeen() { if (data && data.generated_at) store.set(SEEN, data.generated_at); }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); else { seenAtLoad = store.get(SEEN, null); load(); } });
+  // Mark activity as seen when you leave, so next time shows only what's new.
+  function markSeen() { if (data && data.generated_at && !offlineSince) store.set(S.seen, data.generated_at); }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) markSeen(); else { seenAtLoad = store.get(S.seen, null); load(); } });
   window.addEventListener("pagehide", markSeen);
+  // Gentle auto-refresh while the page is open (skipped while you're typing or have a row open).
+  setInterval(() => {
+    if (document.hidden || openRow !== null || (document.activeElement && document.activeElement.tagName === "INPUT")) return;
+    load();
+  }, 3 * 60 * 1000);
   load();
 </script>
 </body>
