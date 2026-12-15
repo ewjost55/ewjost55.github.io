@@ -88,6 +88,7 @@
   .actions button:disabled { opacity: .5; }
   .actions a.btn { flex: 1 1 auto; min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 600; display: inline-flex;
     align-items: center; justify-content: center; text-decoration: none; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); }
+  .actions a.btn.sec { background: var(--chip); color: var(--accent); border-color: var(--line); }
   .textmsg { font-size: 14px; white-space: pre-wrap; margin-bottom: 10px; padding: 8px 10px; border-radius: 12px;
     background: var(--accent); color: var(--accent-ink); opacity: .9; }
 
@@ -118,7 +119,7 @@
   .panel .listname:first-child { border-top: 0; }
   .listname span { color: var(--muted); font-weight: 500; font-size: 13px; }
   .entry { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; text-align: left;
-           padding: 10px 16px; font-size: 16px; }
+           padding: 10px 16px; font-size: 16px; cursor: pointer; }
   .box { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line); flex: none; display: flex;
          align-items: center; justify-content: center; font-size: 14px; color: var(--accent-ink); }
   .entry.done .box { background: var(--accent); border-color: var(--accent); }
@@ -130,6 +131,12 @@
            background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px;
            opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
+  .toast.has-undo { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; }
+  .toast .undo { border: 0; background: var(--accent); color: var(--accent-ink); border-radius: 999px; font-weight: 700;
+                 font-size: 14px; padding: 7px 14px; }
+  /* links inside family-written text */
+  a.lnk { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+  .entry .t { flex: 1; min-width: 0; }
 
   /* v3 additions */
   .bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; flex-wrap: wrap; }
@@ -231,6 +238,29 @@
 
   // ---------- formatting ----------
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Escapes family-written text and turns web addresses in it into tappable links
+  // (opened in a new tab, shown as the site name plus a short path).
+  const URL_RE = /\b(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+\.[^\s<>"']+)/gi;
+  function shortUrl(u) {
+    try {
+      const x = new URL(u), path = (x.pathname + x.search).replace(/\/$/, "");
+      const host = x.hostname.replace(/^www\./, "");
+      return path.length > 1 ? host + (path.length > 22 ? path.slice(0, 20) + "…" : path) : host;
+    } catch (e) { return u; }
+  }
+  function linkify(text) {
+    const s = String(text == null ? "" : text);
+    let out = "", last = 0;
+    s.replace(URL_RE, (m, _g, at) => {
+      let url = m, trail = "";
+      while (/[.,;:!?)\]]$/.test(url) && !(url.endsWith(")") && url.includes("("))) { trail = url.slice(-1) + trail; url = url.slice(0, -1); }
+      const href = /^https?:/i.test(url) ? url : "https://" + url;
+      out += esc(s.slice(last, at)) + `<a class="lnk" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(shortUrl(href))}</a>` + esc(trail);
+      last = at + m.length;
+      return m;
+    });
+    return out + esc(s.slice(last));
+  }
   const D = s => new Date(s + "T12:00:00");
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const dayDiff = (a, b) => Math.round((D(a) - D(b)) / 86400000);
@@ -291,15 +321,27 @@
     if (i.needs_store) extra.push(`<span class="chip">${esc(i.needs_store)}</span>`);
     if (i.repeats_every_days) extra.push(`<span class="chip">Repeats</span>`);
     if (i.text_message) extra.push(`<span class="chip">💬 Text ready</span>`);
+    if (i.link || URL_RE.test(i.notes || "")) extra.push(`<span class="chip">🔗 Link</span>`);
+    URL_RE.lastIndex = 0;
     const when = opts.timeOnly ? (i.due_time ? `<span class="chip">${fmtTime(i.due_time)}</span>` : "") : dueChip(i);
     const chips = [when, whoChip(i), ...extra].filter(Boolean).join("");
+    const linkBtn = i.link && /^https?:\/\//i.test(i.link)
+      ? `<a class="btn sec" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">🔗 Open link</a>` : "";
+    // Your partner can't see your private items, so those can only be checked off as yours.
+    const theyDid = i.private_from_partner ? "" : `<button type="button" data-act="done" data-by="partner" data-id="${i.id}">${esc(data.partner)} did it</button>`;
     const buttons = actionable ? [
+      linkBtn,
       i.text_message ? `<a class="btn" href="${esc(smsHref(i))}">Text</a>` : "",
       i.text_message && navigator.share ? `<button type="button" data-act="share" data-id="${i.id}">Share</button>` : "",
       `<button type="button" class="${i.text_message ? "" : "primary"}" data-act="done" data-id="${i.id}">Done</button>`,
+      theyDid,
       isEither(i) ? `<button type="button" data-act="claim" data-id="${i.id}">I'll do it</button>` : "",
       `<button type="button" data-act="snooze" data-id="${i.id}">Tomorrow</button>`,
-    ].join("") : "";
+    ].join("") : [
+      linkBtn,
+      `<button type="button" class="primary" data-act="done" data-by="partner" data-id="${i.id}">${esc(data.partner)} did it</button>`,
+      `<button type="button" data-act="done" data-id="${i.id}">I did it</button>`,
+    ].join("");
     return `<div class="row r-${ownerOf(i)}${openRow === i.id ? " open" : ""}" data-row="${i.id}" ${actionable ? 'data-swipe="1"' : ""}>
       ${actionable ? `<div class="bgR">Done</div><div class="bgL">Tomorrow</div>` : ""}
       <div class="fg">
@@ -307,8 +349,8 @@
         ${chips ? `<div class="chips">${chips}</div>` : ""}
         <div class="more">
           ${i.text_message ? `<div class="textmsg">${esc(i.text_message)}</div>` : ""}
-          ${i.notes ? `<div class="notes">${esc(i.notes)}</div>` : ""}
-          ${buttons ? `<div class="actions">${buttons}</div>` : (i.notes ? "" : `<div class="notes">Nothing to do here: this one's ${esc(i.assigned_to)}'s.</div>`)}
+          ${i.notes ? `<div class="notes">${linkify(i.notes)}</div>` : ""}
+          ${buttons ? `<div class="actions">${buttons}</div>` : ""}
         </div>
       </div>
     </div>`;
@@ -318,7 +360,7 @@
       <div class="pre">${ownerTag("pt", i.created_by)} asked you</div>
       <div class="title">${esc(i.title)}</div>
       ${i.due_date ? `<div class="chips">${dueChip(i)}</div>` : ""}
-      ${i.notes ? `<div class="notes" style="margin-top:8px">${esc(i.notes)}</div>` : ""}
+      ${i.notes ? `<div class="notes" style="margin-top:8px">${linkify(i.notes)}</div>` : ""}
       <div class="actions inline">
         <button type="button" class="primary" data-act="accept" data-id="${i.id}">Sure</button>
         <button type="button" data-act="decline" data-id="${i.id}">Not this time</button>
@@ -405,7 +447,7 @@
 
     html += `<div class="card"><h3>Check-ins · week of ${w.notes_week_starting ? fmtDay(w.notes_week_starting) : ""}</h3>`;
     (w.notes || []).forEach(n => {
-      html += `<div class="note-block">${personTag(n.who)}${n.notes ? `<div class="note-text">${esc(n.notes)}</div>` : `<div class="note-empty">No check-in yet.</div>`}</div>`;
+      html += `<div class="note-block">${personTag(n.who)}${n.notes ? `<div class="note-text">${linkify(n.notes)}</div>` : `<div class="note-empty">No check-in yet.</div>`}</div>`;
     });
     html += `</div>`;
 
@@ -479,13 +521,13 @@
     } else if (tab === "lists") {
       html += d.lists.length ? `<div class="panel">` + d.lists.map(l => `
           <div class="listname">${esc(l.list)} <span>${l.items.length} left</span></div>
-          ${l.items.map(e => `<button type="button" class="entry" data-act="check" data-list="${esc(l.list)}" data-entry="${e.id}"><span class="box"></span><span class="t">${esc(e.text)}</span></button>`).join("")}
+          ${l.items.map(e => `<div class="entry" role="button" tabindex="0" data-act="check" data-list="${esc(l.list)}" data-entry="${e.id}"><span class="box"></span><span class="t">${linkify(e.text)}</span></div>`).join("")}
           <form class="addform" data-list="${esc(l.list)}"><input name="entry" placeholder="Add to ${esc(l.list)}" maxlength="200" autocomplete="off" enterkeyhint="done"><button type="submit">Add</button></form>`).join("") + `</div>`
         : `<div class="panel"><div class="blank">No lists yet. Ask your Claude to start one.</div></div>`;
     } else {
       html += weekHTML();
     }
-    const hint = tab === "lists" ? "Tap an entry to check it off" : tab === "week" ? "" : "Tap an item for details · swipe right for Done, left for Tomorrow";
+    const hint = tab === "lists" ? "Tap an entry to check it off · tap a link to open it" : tab === "week" ? "" : "Tap an item for details · swipe right for Done, left for Tomorrow";
     if (hint) html += `<div class="hint">${hint}</div>`;
     app.innerHTML = html;
     stamp();
@@ -500,10 +542,30 @@
   }
   setInterval(stamp, 30000);
 
-  function toast(msg) {
+  // toast(msg) shows a short note. toast(msg, onUndo) adds an Undo button for a few seconds.
+  function toast(msg, onUndo) {
     const t = document.getElementById("toast");
-    t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1800);
+    t.textContent = msg;
+    t.classList.toggle("has-undo", !!onUndo);
+    if (onUndo) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "undo"; b.textContent = "Undo";
+      b.addEventListener("click", () => { t.classList.remove("show", "has-undo"); clearTimeout(toast.h); onUndo(); }, { once: true });
+      t.appendChild(b);
+    }
+    t.classList.add("show");
+    clearTimeout(toast.h);
+    toast.h = setTimeout(() => t.classList.remove("show", "has-undo"), onUndo ? 7000 : 1800);
+  }
+  async function undoItem(id) {
+    try { await call("undo", { item_id: id }); toast("Undone"); }
+    catch (e) { toast(e.message); }
+    await load();
+  }
+  async function undoCheck(list, entry) {
+    try { await call("check", { list, entry, undo: true }); toast("Put back on the list"); }
+    catch (e) { toast(e.message); }
+    await load();
   }
 
   async function load() {
@@ -523,12 +585,13 @@
 
   const doneMsg = { accept: "Accepted", decline: "Passed on it", done: "Nice, done", snooze: "Moved to tomorrow", claim: "It's yours",
                     claim_room: "The room's yours", complete_room: "Room done ✓" };
-  async function act(action, id, el) {
+  async function act(action, id, el, doneBy) {
     if (offlineSince) { toast("You're offline right now"); return; }
     if (el) (el.closest(".row") || el.closest(".card"))?.querySelectorAll("button").forEach(b => b.disabled = true);
     try {
-      await call(action, { item_id: id, days: action === "snooze" ? 1 : undefined });
-      toast(doneMsg[action] || "Saved");
+      const res = await call(action, { item_id: id, days: action === "snooze" ? 1 : undefined, done_by: doneBy });
+      const msg = doneBy && res && res.done_by ? `Done · credit to ${res.done_by}` : doneMsg[action] || "Saved";
+      toast(msg, res && res.undo_item_id ? () => undoItem(id) : undefined);
       openRow = null;
       await load();
     } catch (e) { toast(e.message); await load(); }
@@ -538,6 +601,7 @@
   app.addEventListener("click", async (ev) => {
     const t = ev.target;
     const pick = (attr) => t.closest(`[data-${attr}]`);
+    if (t.closest("a")) return;   // links (and the Text button) just open
     let b;
     if ((b = pick("tab"))) { tab = b.dataset.tab; store.set(S.tab, tab); openRow = null; render(); return; }
     if ((b = pick("filter"))) { filter = b.dataset.filter; store.set(S.filter, filter); render(); return; }
@@ -568,17 +632,27 @@
       if (a === "gotit") { dismissed.add(b.dataset.event); store.set(S.dismissed, JSON.stringify([...dismissed].slice(-200))); render(); return; }
       if (a === "check") {
         if (offlineSince) { toast("You're offline right now"); return; }
+        if (b.classList.contains("done")) return;
         b.classList.add("done"); b.querySelector(".box").textContent = "✓";
-        try { await call("check", { list: b.dataset.list, entry: b.dataset.entry }); setTimeout(load, 350); }
+        const list = b.dataset.list, entry = b.dataset.entry, label = b.querySelector(".t").textContent;
+        try {
+          await call("check", { list, entry });
+          toast(`Checked off ${label.length > 24 ? label.slice(0, 22) + "…" : label}`, () => undoCheck(list, entry));
+          setTimeout(load, 350);
+        }
         catch (e) { toast(e.message); load(); }
         return;
       }
-      act(a, b.dataset.id ? +b.dataset.id : undefined, b);
+      act(a, b.dataset.id ? +b.dataset.id : undefined, b, b.dataset.by);
       return;
     }
-    if (t.closest("a")) return;
     const row = t.closest(".row[data-row]");
     if (row && !row.dataset.swiped) { const id = +row.dataset.row; openRow = openRow === id ? null : id; render(); }
+  });
+
+  app.addEventListener("keydown", (ev) => {
+    const e = ev.target.closest && ev.target.closest(".entry[data-act]");
+    if (e && ev.target === e && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); e.click(); }
   });
 
   app.addEventListener("submit", async (ev) => {
