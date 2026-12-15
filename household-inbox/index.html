@@ -332,6 +332,15 @@
       <div class="actions inline"><button type="button" data-act="gotit" data-event="${a.event_id}">Got it</button></div>
     </div></div>`;
   }
+  const saidF = { accept: "said yes to", decline: "passed on", counter: "suggested a new date for" };
+  function followupRow(f) {
+    return `<div class="row"><div class="fg">
+      <div class="title" style="font-weight:500">${esc(f.answered_by)} ${saidF[f.answer] || f.answer} <b>${esc(f.title)}</b></div>
+      ${f.new_date ? `<div class="chips"><span class="chip">${esc(friendlyDates(String(f.new_date)))}</span></div>` : ""}
+      ${f.their_note ? `<div class="notes" style="margin-top:4px">${esc(friendlyDates(f.their_note))}</div>` : ""}
+      <div class="notes" style="margin-top:4px">Next: ${f.instruction ? esc(f.instruction.replace(/[.\s]+$/, "")) : "nothing planned"}. Your Claude will pick this up.</div>
+    </div></div>`;
+  }
   const whoFilter = items => who === "mine" ? items.filter(mineOrOurs) : items;
   const seg = (name, value, options) => `<div class="seg">${options.map(([v, l]) =>
       `<button type="button" data-${name}="${v}" class="${value === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
@@ -415,11 +424,13 @@
     document.getElementById("who").textContent = `${d.you} · ${D(d.today).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}`;
     let html = offlineSince ? `<div class="offline">You're offline. Showing what you last saw (${new Date(offlineSince).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}).</div>` : "";
 
-    const answers = d.answers.filter(a => !dismissed.has(String(a.event_id)));
-    const needCount = d.requests.length + answers.length + d.due_now.length;
+    const followups = d.followups || [];
+    const fIds = new Set(followups.map(f => f.item_id));
+    const answers = d.answers.filter(a => !dismissed.has(String(a.event_id)) && !fIds.has(a.item_id));
+    const needCount = followups.length + d.requests.length + answers.length + d.due_now.length;
     html += `<section class="needs"><div class="needs-h"><h2>Needs you</h2>${needCount ? `<span class="count">${needCount}</span>` : ""}</div>`;
     if (!needCount) html += `<div class="empty">Nothing needs you right now 🌿</div>`;
-    html += d.requests.map(requestRow).join("") + answers.map(answerRow).join("") + d.due_now.map(i => itemRow(i)).join("");
+    html += followups.map(followupRow).join("") + d.requests.map(requestRow).join("") + answers.map(answerRow).join("") + d.due_now.map(i => itemRow(i)).join("");
     html += `</section>`;
 
     if (d.activity.length) {
